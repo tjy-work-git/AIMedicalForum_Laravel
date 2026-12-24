@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Http\Controllers;
 
 use App\Mail\MailerController;
@@ -32,7 +31,16 @@ class AuthController extends Controller
         return Inertia::render('User/Register')->with('showHeader', false);
     }
 
-    public function login_auth(Request $request)
+    public function get_two_factor_auth(Request $request)
+    {
+        if (Auth::check() || !session()->has('login_auth_user')) {
+            return redirect()->intended('/');
+        }
+
+        return Inertia::render('User/TwoFactorAuth')->with('showHeader', false);
+    }
+
+    public function login(Request $request)
     {
         // Validate the input: will throw error if fails so no need return
         $credentials = $request->validate([
@@ -42,15 +50,8 @@ class AuthController extends Controller
 
         // Find the user first and only get the user's email, auth, and is_suspended status
         $user = Users::where('email', $credentials['email'])
-            ->select('user_id', 'username', 'email', 'enabled_auth', 'is_suspended')
+            ->select('user_id', 'username', 'email', 'password', 'enabled_auth', 'is_suspended')
             ->first();
-
-        // Return error if does not exist
-        if (!$user) {
-            return redirect()
-                ->back()
-                ->with('error', 'This email credentials does not exist.');
-        }
 
         // Return error if already suspended by admins
         if ($user->is_suspended) {
@@ -61,35 +62,73 @@ class AuthController extends Controller
 
         // If user enabled authentication, generate an OTP and send to email.
         if ($user->enabled_auth) {
-            $code = $this->generate_otp($user->user_id);
-            $mail_data = [
+            // Check password; bypass Auth::attempt()
+            if (!Hash::check($credentials['password'], $user->password)) {
+                return redirect()
+                    ->back()
+                    ->with('error', 'Your password is incorrect. Please try again.');
+            }
+
+            // Build an session array
+            $data = [
+                'user_id' => $user->user_id,
                 'username' => $user->username,
-                'code' => $code,
-                'type' => 'Login_Auth',
+                'email' => $user->email,
+                'remember' => $request->boolean('remember'),
             ];
-            Mail::to($user->email)->send(new MailerController($mail_data));
-            return Inertia::render('User/TwoFactorAuth')->with('showHeader', false);
+
+            // Generate a session to store data
+            session()->put('login_auth_user', $data);
+
+            // Generate OTP
+            $this->generate_otp($user);
+
+            // Redirect
+            return redirect('/user/auth');
         } else {
-            // Otherwise, simply send an email for login notification
-            $mail_data = [
-                'username' => $user->username,
-                'type' => 'Login',
-            ];
-            Mail::to($user->email)->send(new MailerController($mail_data));
-            return $this->login_process($credentials, $request);
+            if (Auth::attempt($credentials, $request->boolean('remember'))) {
+                $request->session()->regenerate();
+
+                // Send an email for login notification
+                $mail_data = [
+                    'username' => session('login_auth_user.username'),
+                    'type' => 'Login',
+                ];
+                Mail::to($request->email)->send(new MailerController($mail_data));
+
+                return redirect()->intended('/')->with('success', 'Welcome, ' . Auth::user()->username . '!');
+            }
         }
     }
 
-    public function login_process($credentials, $request)
+    public function authenticate(Request $request)
     {
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
-            $request->session()->regenerate();
-            return redirect()->intended('/')->with('success', 'Welcome, ' . Auth::user()->username . '!');
+        // Validate the input
+        $otp = $request->validate([
+            'otp' => ['required', 'size:6'],
+        ]);
+
+        $cached_otp = Cache::get('otp_uid_'.session('login_auth_user.user_id'));
+
+        if ($otp['otp'] !== $cached_otp) {
+            return redirect()
+                ->back()
+                ->with('error', 'Your OTP code is incorrect. Please try again.');
         }
 
-        return redirect()
-            ->back()
-            ->with('error', 'Your email / password is incorrect.');
+        $user = Users::find(session('login_auth_user.user_id') ?? null);
+
+        Auth::login($user, session('login_auth_user.remember') ?? false);
+        $request->session()->regenerate();
+
+        // Send an email for login notification
+        $mail_data = [
+            'username' => session('login_auth_user.username'),
+            'type' => 'Login',
+        ];
+
+        Mail::to($user->email)->send(new MailerController($mail_data));
+        return redirect()->intended('/')->with('success', 'Welcome, ' . Auth::user()->username . '!');
     }
 
     public function logout(Request $request)
@@ -145,31 +184,21 @@ class AuthController extends Controller
         return redirect('/user/login')->with('success', 'Account created successfully!');
     }
 
-    public function authenticate(Request $request)
+    private function generate_otp($user)
     {
-        // Validate the input
-        $credentials = $request->validate([
-            'otp' => ['required', 'size:6'],
-        ]);
-
-        $cached_otp = Cache::get(Auth::user()->user_id); // get the cached otp from previous generation
-
-        if ($credentials['otp'] !== $cached_otp) {
-            return redirect()
-                ->back()
-                ->with('error', 'Your OTP code is incorrect. Please try again.');
-        }
-
-        return true;
-    }
-
-    private function generate_otp($uid)
-    {
-        $code = rand(100000, 1000000);
+        $code = strval(rand(100000, 1000000));
 
         // Stores in a temporary cache
-        Cache::put($uid, $code, now()->addMinutes(5));
+        Cache::put('otp_uid_'.session('login_auth_user.user_id'), $code, now()->addMinutes(5));
 
-        return $code;
+        $mail_data = [
+            'username' => $user->username,
+            'code' => $code,
+            'type' => 'Login_Auth',
+        ];
+
+        Mail::to($user->email)->send(new MailerController($mail_data));
+
+        return;
     }
 }
