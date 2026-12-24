@@ -5,14 +5,14 @@
     <div class="m-4 pb-10">
         <slot />
     </div>
-    <FooterLayout/>
+    <FooterLayout v-if="showFooter"/>
 </template>
 
 <script setup>
 import { watch, computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { useToast } from 'primevue/usetoast'
-import { useConfirm } from "primevue/useconfirm";
+import { useConfirm } from "primevue/useconfirm"
 
 import ConfirmDialog from 'primevue/confirmdialog'
 import Toast from 'primevue/toast'
@@ -22,8 +22,13 @@ import FooterLayout from '@/Layouts/FooterLayout.vue'
 
 const page = usePage()
 const toast = useToast()
+
 const showHeader = computed(() => {
     return page.props.showHeader !== false
+})
+
+const showFooter = computed(() => {
+    return page.props.showFooter !== false
 })
 
 watch(
@@ -34,7 +39,7 @@ watch(
                 toast.add({ severity: 'error', summary: 'Validation Error', detail: msg, life: 3000 })
             })
         }
-        // errors.value = null
+        errors = null
     },
     { immediate: true }
 )
@@ -48,7 +53,7 @@ watch(
         if (flash?.error) {
             toast.add({ severity: 'error', summary: 'Error', detail: flash.error, life: 3000 })
         }
-        // flash.value = null
+        flash = null
     },
     { immediate: true }
 )

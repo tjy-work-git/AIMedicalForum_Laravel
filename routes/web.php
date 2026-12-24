@@ -2,8 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ForumController;
-use App\Http\Controllers\MenuController;
-use App\Http\Controllers\OrdersController;
+use App\Http\Controllers\OpenAIController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,12 +16,16 @@ Route::middleware('auth')->group(function () {
 
     // Forum Controller
     Route::post('/forum/post/store', [ForumController::class, 'store_post']);
-    Route::post('/forum/post/{id}/delete', [ForumController::class, 'destroy_post']);
-    Route::post('/forum/post/{id}/update', [ForumController::class, 'update_post']);
+    Route::post('/forum/post/{id}/bookmark', [ForumController::class, 'bookmark']);
     Route::post('/forum/comment/store', [ForumController::class, 'store_comment']);
-    Route::post('/forum/comment/{id}/delete', [ForumController::class, 'destroy_comment']);
-    Route::post('/forum/comment/{id}/update', [ForumController::class, 'update_comment']);
+    Route::post('/forum/{type}/{id}/delete', [ForumController::class, 'destroy_content']);
+    Route::post('/forum/{type}/{id}/update', [ForumController::class, 'update_content']);
+    Route::post('/forum/{type}/{id}/upvote', [ForumController::class, 'upvote_content']);
+    Route::post('/forum/{type}/{id}/report', [ForumController::class, 'report_content']);
     Route::get('/forum/post/create', [ForumController::class, 'create']);
+
+    // OpenAIController
+    Route::post('forum/summarize/{id}', [OpenAIController::class, 'summarize']);
 });
 
 Route::inertia('/', 'Index')->name('index'); // requires a name
@@ -31,10 +34,12 @@ Route::inertia('/about-us', 'AboutUs');
 // AuthController
 Route::get('/user/login', [AuthController::class, 'get_login'])->name('login');
 Route::get('/user/register', [AuthController::class, 'get_register']);
+Route::get('/user/auth', [AuthController::class, 'get_two_factor_auth']);
 Route::get('/user/forgot-password', [AuthController::class, 'get_forgot_password']);
-Route::post('/action/login', [AuthController::class, 'login_auth']);
+Route::post('/action/login', [AuthController::class, 'login']);
 Route::post('/action/register', [AuthController::class, 'register']);
 Route::post('/action/authenticate', [AuthController::class, 'authenticate']);
+Route::post('/action/regen_otp', [AuthController::class, 'regen_otp']);
 Route::post('/action/logout', [AuthController::class, 'logout']);
 
 // ForumController

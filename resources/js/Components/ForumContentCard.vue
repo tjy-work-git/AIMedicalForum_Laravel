@@ -1,96 +1,69 @@
 <template>
-    <!-- Report Dialog -->
-    <Dialog v-model:visible="reportDialogVisible" class="w-1/2" modal>
-        <template #header>
-            <h2 class="text-2xl font-bold">{{ type == 'post' ? 'Report post' : 'Report comment' }}</h2>
-        </template>
-        <!-- TODO: implement form -->
-        <!--
-        <form @submit.prevent="onSubmit()">
-            <Textarea v-model="data.description" class="w-full" rows="10" autoResize placeholder="Say something..." />
-            <div class="flex flex-col">
-                <label for="img">Add Image (optional):</label>
-                <FileUpload v-model="form.img" chooselabel="Browse" accept="image/*" />
-            </div>
-            <div class="flex justify-end gap-2 my-4">
-                <Button severity="secondary" @click="reportDialogVisible = false">Cancel</Button>
-                <Button type="submit" label="Submit" />
-            </div>
-        </form>
-        -->
-    </Dialog>
-
-    <!-- Edit Dialog -->
-    <Dialog v-model:visible="editDialogVisible" class="w-1/2" modal>
-        <template #header>
-            <h2 class="text-2xl font-bold">{{ type == 'post' ? 'Edit post' : 'Edit comment' }}</h2>
-        </template>
-        <form @submit.prevent="onEditSubmit()">
-            <Textarea v-model="editForm.description" class="w-full" rows="10" autoResize />
-            <div class="flex justify-end gap-2 my-4">
-                <Button severity="secondary" @click="editDialogVisible = false">Cancel</Button>
-                <Button type="submit" label="Save" />
-            </div>
-        </form>
-    </Dialog>
-
     <div class="flex flex-row gap-10">
-        <Card class="w-max-200 border">
-            <template #header>
-                <div class="flex justify-center m-10">
-                    <UserAvatar :size="100" :img="data.user_photo" />
+        <div class="w-full">
+            <div class="flex flex-row">
+                <div class="flex flex-col justify-center m-10 w-max-200">
+                    <Link :href="`/user/profile/${data.user_id}`">
+                        <UserAvatar :size="100" :img="data.user_photo" />
+                        <p class="text-xl font-bold">{{ data.username ?? "[deleted]" }}</p>
+                    </Link>
+                    <p><Clock /> {{ data.created_at }}</p>
                 </div>
-            </template>
-            <template #content>
-                <Link :href="`/user/profile/${data.user_id}`">
-                    <p class="text-xl font-bold">{{ data.username ?? "[deleted]" }}</p>
-                </Link>
-                {{ data.created_at }}
-            </template>
-        </Card>
-
-        <Card class="w-full" :pt="{ body: 'h-full flex flex-col justify-between' }">
-            <template #content>
-                <p class="mb-2">{{ data.description }}</p>
-            </template>
-            <template #footer>
-                <Divider />
-                <ButtonGroup>
-                    <Button v-tooltip.top="{ value: 'Upvote' }">
-                        <ThumbsUp />
-                        {{ data.upvotes }}
-                    </Button>
-                    <Button v-tooltip.top="{ value: 'Report' }" @click="reportDialogVisible = true">
-                        <Flag />
-                    </Button>
-                    <template v-if="current_user.user_id === data.user_id">
-                        <Button v-tooltip.top="{ value: 'Edit' }" @click="selectEdit(data)">
-                            <PenLine />
-                        </Button>
-                        <Button v-tooltip.top="{ value: 'Delete' }" @click="confirmDelete()">
-                            <Trash />
-                        </Button>
+                <Card class="w-full border" :pt="{ body: 'h-full flex flex-col justify-between' }">
+                    <template #content>
+                        <p class="mb-2 w-full whitespace-pre-wrap break-words">{{ data.description }}</p>
                     </template>
-                </ButtonGroup>
-            </template>
-        </Card>
+                    <template #footer>
+                        <div class="p-6 rounded-lg" v-if="data.post_photo || data.comment_photo">
+                            <Image :src="`/storage/${data.post_photo ?? data.comment_photo}`" width="200" preview />
+                        </div>
+                        <Divider />
+                        <!-- Left side buttons - general functions -->
+                        <ButtonGroup class="float-left" :disabled="!current_user">
+                            <Button variant="text" v-tooltip.top="{ value: 'Upvote' }" @click="onUpvoteSubmit()">
+                                <ThumbsUpFill v-if="data.has_upvoted == 1" />
+                                <ThumbsUp v-else />
+                                {{ data.upvotes }}
+                            </Button>
+                            <Button variant="text" severity="danger" v-tooltip.top="{ value: 'Report' }"
+                                @click="emit('report-requested', { data: data, type: type })">
+                                <Flag />
+                            </Button>
+                        </ButtonGroup>
+                        <!-- Right side buttons - for author of the content -->
+                        <ButtonGroup class="float-right" :disabled="!current_user">
+                            <template v-if="current_user?.user_id === data.user_id">
+                                <Button variant="text" severity="secondary" v-tooltip.top="{ value: 'Edit' }"
+                                    @click="emit('edit-requested', { data: data, type: type })">
+                                    <PenLine />
+                                </Button>
+                                <Button variant="text" severity="danger" v-tooltip.top="{ value: 'Delete' }"
+                                    @click="confirmDelete()">
+                                    <Trash />
+                                </Button>
+                            </template>
+                        </ButtonGroup>
+                    </template>
+                </Card>
+            </div>
+        </div>
     </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import { useConfirm } from "primevue/useconfirm"
-import { useForm, usePage, router, Link } from '@inertiajs/vue3'
+import { usePage, router, Link } from '@inertiajs/vue3'
 
 import Button from 'primevue/button'
 import ButtonGroup from 'primevue/buttongroup'
 import Card from 'primevue/card'
-import Dialog from 'primevue/dialog'
 import Divider from 'primevue/divider'
-import Textarea from 'primevue/textarea'
+import Image from 'primevue/image'
 
+import Clock from '@primeicons/vue/clock'
 import ThumbsUp from '@primeicons/vue/thumbs-up'
-import ThumbsUpFill from '@primeicons/vue/thumbs-up-fill' // will use for upvoted content, wip
+import ThumbsUpFill from '@primeicons/vue/thumbs-up-fill'
 import PenLine from '@primeicons/vue/pen-line'
 import Flag from '@primeicons/vue/flag'
 import Trash from '@primeicons/vue/trash'
@@ -99,41 +72,54 @@ import UserAvatar from '@/Components/UserAvatar.vue'
 
 const confirm = useConfirm()
 const page = usePage()
-const selectedEdit = ref()
-const reportDialogVisible = ref(false)
-const editDialogVisible = ref(false)
+const actionURL = ref()
 const current_user = computed(() => page.props.auth?.current_user)
 const props = defineProps({ data: Object, type: String })
-const emit = defineEmits(['deleted'])
+const emit = defineEmits(['deleted', 'updated', 'upvoted', 'edit-requested', 'report-requested'])
 
-const editForm = useForm({
-    description: ''
-})
-
-const selectEdit = (data) => {
-    editForm.description = data.description
-    editDialogVisible.value = true
+const determineUrl = (type) => {
+    switch (type) {
+        case 'post':
+            return {
+                upvote: `/forum/post/${props.data.post_id}/upvote`,
+                delete: `/forum/post/${props.data.post_id}/delete`,
+            }
+        case 'comment':
+            return {
+                upvote: `/forum/comment/${props.data.comment_id}/upvote`,
+                delete: `/forum/comment/${props.data.comment_id}/delete`,
+            }
+    }
 }
 
-const onEditSubmit = () => {
-    const updateUrl = computed(() => {
-        switch (props.type) {
-            case 'post':
-                return `/forum/post/${props.data.post_id}/update`
-            case 'comment':
-                return `/forum/comment/${props.data.comment_id}/update`
-        }
-    })
-
-    router.post(updateUrl.value, editForm, {
+const onUpvoteSubmit = () => {
+    actionURL.value = determineUrl(props.type)
+    router.post(actionURL.value.upvote, {}, {
         preserveScroll: true,
+        only: [],
         onSuccess: () => {
-            emit('updated')
-            editDialogVisible.value = false
+            emit('upvoted', {
+                type: props.type,
+                post_id: props.type === 'post' ? props.data.post_id : null,
+                comment_id: props.type === 'comment' ? props.data.comment_id : null,
+            })
         }
     })
 }
 
+const onDeleteSubmit = () => {
+    actionURL.value = determineUrl(props.type)
+    router.post(actionURL.value.delete, {}, {
+        preserveScroll: true,
+        only: ['flash'],
+        onSuccess: () => {
+            // deleting post will wipe everything and redirect - so only comment need this for instant feedback
+            emit('deleted', props.data.comment_id)
+        }
+    })
+}
+
+// For primevue confirm dialog
 const confirmDelete = () => {
     confirm.require({
         message: 'Do you want to delete this content?',
@@ -147,22 +133,7 @@ const confirmDelete = () => {
             label: 'Delete',
             severity: 'danger'
         },
-        accept: () => {
-            const deleteUrl = computed(() => {
-                switch (props.type) {
-                    case 'post':
-                        return `/forum/post/${props.data.post_id}/delete`
-                    case 'comment':
-                        return `/forum/comment/${props.data.comment_id}/delete`
-                }
-            })
-            router.post(deleteUrl.value, {}, {
-                preserveScroll: true,
-                onSuccess: () => {
-                    emit('deleted')
-                }
-            })
-        },
+        accept: onDeleteSubmit
     });
 };
 </script>
