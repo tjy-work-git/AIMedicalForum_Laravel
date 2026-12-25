@@ -43,7 +43,7 @@ class AuthController extends Controller
 
     public function get_reset_password(Request $request)
     {
-        if (Auth::check() || !session('auth_session')) {
+        if (Auth::check() || session('auth_session.request') !== 'forgot-password') {
             return redirect()->intended('/');
         }
 
@@ -52,7 +52,7 @@ class AuthController extends Controller
 
     public function get_two_factor_auth(Request $request)
     {
-        if (Auth::check() || !session('auth_session')) {
+        if (Auth::check() || session('auth_session.request') !== 'login') {
             return redirect()->intended('/');
         }
 
