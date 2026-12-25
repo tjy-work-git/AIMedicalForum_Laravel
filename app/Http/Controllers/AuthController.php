@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Http\Controllers;
 
 use App\Mail\MailerController;
@@ -31,9 +32,27 @@ class AuthController extends Controller
         return Inertia::render('User/Register')->with('showHeader', false);
     }
 
+    public function get_forgot_password(Request $request)
+    {
+        if (Auth::check()) {
+            return redirect()->intended('/');
+        }
+
+        return Inertia::render('User/ForgotPassword')->with('showHeader', false);
+    }
+
+    public function get_reset_password(Request $request)
+    {
+        if (Auth::check() || !session('auth_session')) {
+            return redirect()->intended('/');
+        }
+
+        return Inertia::render('User/ResetPassword')->with('showHeader', false);
+    }
+
     public function get_two_factor_auth(Request $request)
     {
-        if (Auth::check() || !session()->has('login_auth_user')) {
+        if (Auth::check() || !session('auth_session')) {
             return redirect()->intended('/');
         }
 
@@ -69,46 +88,41 @@ class AuthController extends Controller
                     ->with('error', 'Your password is incorrect. Please try again.');
             }
 
-            // Build an session array
+            // Build an data array
             $data = [
                 'user_id' => $user->user_id,
                 'username' => $user->username,
                 'email' => $user->email,
+                'request' => 'login',
                 'remember' => $request->boolean('remember'),
             ];
 
-            // Generate a session to store data
-            session()->put('login_auth_user', $data);
-
-            // Generate OTP
-            $this->generate_otp($user);
-
-            // Redirect
-            return redirect('/user/auth');
+            session()->put('auth_session', $data);
+            return $this->generate_otp();
         } else {
             if (Auth::attempt($credentials, $request->boolean('remember'))) {
                 $request->session()->regenerate();
 
                 // Send an email for login notification
                 $mail_data = [
-                    'username' => session('login_auth_user.username'),
+                    'username' => $user->username,
                     'type' => 'Login',
                 ];
-                Mail::to($request->email)->send(new MailerController($mail_data));
+                Mail::to($user->email)->send(new MailerController($mail_data));
 
                 return redirect()->intended('/')->with('success', 'Welcome, ' . Auth::user()->username . '!');
             }
         }
     }
 
-    public function authenticate(Request $request)
+    public function login_auth(Request $request)
     {
         // Validate the input
         $otp = $request->validate([
             'otp' => ['required', 'size:6'],
         ]);
 
-        $cached_otp = Cache::get('otp_uid_'.session('login_auth_user.user_id'));
+        $cached_otp = Cache::get('login_otp_uid_' . session('auth_session.user_id'));
 
         if ($otp['otp'] !== $cached_otp) {
             return redirect()
@@ -116,14 +130,18 @@ class AuthController extends Controller
                 ->with('error', 'Your OTP code is incorrect. Please try again.');
         }
 
-        $user = Users::find(session('login_auth_user.user_id') ?? null);
+        $user = Users::find(session('auth_session.user_id') ?? null);
 
-        Auth::login($user, session('login_auth_user.remember') ?? false);
+        Auth::login($user, session('auth_session.remember') ?? false);
+
+        // Clears cache and login session
+        Cache::forget('login_otp_uid_' . session('auth_session.user_id'));
+        $request->session()->put('auth_session', null);
         $request->session()->regenerate();
 
         // Send an email for login notification
         $mail_data = [
-            'username' => session('login_auth_user.username'),
+            'username' => session('auth_session.username'),
             'type' => 'Login',
         ];
 
@@ -184,21 +202,131 @@ class AuthController extends Controller
         return redirect('/user/login')->with('success', 'Account created successfully!');
     }
 
-    private function generate_otp($user)
+    public function request_reset_password(Request $request)
     {
-        $code = strval(rand(100000, 1000000));
-
-        // Stores in a temporary cache
-        Cache::put('otp_uid_'.session('login_auth_user.user_id'), $code, now()->addMinutes(5));
-
-        $mail_data = [
-            'username' => $user->username,
-            'code' => $code,
-            'type' => 'Login_Auth',
+        $rules = [
+            'email' => ['required', 'email', Rule::exists('users', 'email')->whereNull('deleted_at')],
         ];
 
-        Mail::to($user->email)->send(new MailerController($mail_data));
+        $messages = [
+            'email.required' => 'Email is a required field.',
+            'email.email' => 'Email is invalid.',
+            'email.exists' => 'Email does not exist.',
+        ];
 
-        return;
+        $request->validate($rules, $messages);
+
+        $user = Users::where('email', $request['email'])
+            ->select('user_id', 'username', 'email')
+            ->first();
+
+        $data = [
+            'user_id' => $user->user_id,
+            'username' => $user->username,
+            'email' => $user->email,
+            'request' => 'forgot-password',
+        ];
+
+        session()->put('auth_session', $data);
+        return $this->generate_otp();
+    }
+
+    public function reset_password(Request $request)
+    {
+        $rules = [
+            'password' => ['required', 'min:8'],
+            'password_c' => ['required', 'same:password'],
+        ];
+
+        $messages = [
+            'password.required' => 'Password is a required field.',
+            'password.min' => 'Password must be at least 8 characters.',
+            'password_c.required' => 'Confirm password is a required field.',
+            'password_c.same' => 'Password does not match with confirm password.',
+        ];
+
+        $request->validate($rules, $messages);
+
+        // Validate the OTP
+        $otp = $request->validate([
+            'otp' => ['required', 'size:6'],
+        ]);
+
+        $cached_otp = Cache::get('password_otp_uid_' . session('auth_session.user_id'));
+
+        if ($otp['otp'] !== $cached_otp) {
+            return redirect()
+                ->back()
+                ->with('error', 'Your OTP code is incorrect. Please try again.');
+        }
+
+        $user = Users::find(session('auth_session.user_id'));
+
+        $user->password = Hash::make($request['password']);
+        $user->save();
+
+        // Clear the session
+        session()->put('auth_session', null);
+        return redirect()->intended('user/login')->with('success', 'Your password has been reset successfully.');
+    }
+
+    public function request_otp(Request $request)
+    {
+        $this->generate_otp();
+        return redirect()->back()->with('success', 'A new OTP has been sent to your email.');
+    }
+
+    private function generate_otp()
+    {
+        $code = strval(rand(100000, 1000000));
+        $user_id = session('auth_session.user_id') ?? null;
+        $username = session('auth_session.username') ?? null;
+        $action = session('auth_session.request') ?? null;
+        $email = session('auth_session.email') ?? null;
+
+        // Stores in a temporary cache
+        switch ($action) {
+            case 'login':
+                if (session('auth_session')) {
+                    request()->session()->regenerate();
+                }
+                Cache::put('login_otp_uid_' . $user_id, $code, now()->addMinutes(5));
+                break;
+            case 'forgot-password':
+                if (session('auth_session')) {
+                    request()->session()->regenerate();
+                }
+                Cache::put('password_otp_uid_' . $user_id, $code, now()->addMinutes(5));
+                break;
+            default:
+                return redirect()->back()->with('error', 'Invalid action detected.');
+        }
+
+        $mail_data = [
+            'username' => $username,
+            'code' => $code,
+        ];
+
+        switch ($action) {
+            case 'login':
+                $mail_data['type'] = 'Login_Auth';
+                break;
+            case 'forgot-password':
+                $mail_data['type'] = 'Forgot_Password';
+                break;
+            default:
+                return redirect()->back()->with('error', 'Invalid action detected.');
+        }
+
+        Mail::to($email)->send(new MailerController($mail_data));
+
+        switch ($action) {
+            case 'login':
+                return redirect('/user/login/auth');
+            case 'forgot-password':
+                return redirect('/user/reset-password');
+            default:
+                return redirect()->back()->with('error', 'Invalid action detected.');
+        }
     }
 }

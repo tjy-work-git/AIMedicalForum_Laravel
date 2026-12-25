@@ -34,12 +34,15 @@ Route::inertia('/about-us', 'AboutUs');
 // AuthController
 Route::get('/user/login', [AuthController::class, 'get_login'])->name('login');
 Route::get('/user/register', [AuthController::class, 'get_register']);
-Route::get('/user/auth', [AuthController::class, 'get_two_factor_auth']);
+Route::get('/user/login/auth', [AuthController::class, 'get_two_factor_auth']);
 Route::get('/user/forgot-password', [AuthController::class, 'get_forgot_password']);
+Route::get('user/reset-password', [AuthController::class, 'get_reset_password']);
 Route::post('/action/login', [AuthController::class, 'login']);
 Route::post('/action/register', [AuthController::class, 'register']);
-Route::post('/action/authenticate', [AuthController::class, 'authenticate']);
-Route::post('/action/regen_otp', [AuthController::class, 'regen_otp']);
+Route::post('/action/authenticate', [AuthController::class, 'login_auth']);
+Route::post('/action/request-otp', [AuthController::class, 'request_otp']);
+Route::post('/action/password/submit-request', [AuthController::class, 'request_reset_password']);
+Route::post('/action/password/reset', [AuthController::class, 'reset_password']);
 Route::post('/action/logout', [AuthController::class, 'logout']);
 
 // ForumController
