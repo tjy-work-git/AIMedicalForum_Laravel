@@ -29,7 +29,11 @@ const resolvedSize = computed(() => {
 })
 
 const avatarImage = computed(() => {
-    const photo = props.img ?? props.user?.user_photo ?? page.props.auth?.current_user?.user_photo ?? page.props.auth?.user?.user_photo
+    const photo = props.img !== undefined
+        ? props.img
+        : props.user !== undefined
+            ? props.user?.user_photo
+            : page.props.auth?.current_user?.user_photo ?? page.props.auth?.user?.user_photo
 
     if (!photo) {
         return 'https://placehold.co/100x100'

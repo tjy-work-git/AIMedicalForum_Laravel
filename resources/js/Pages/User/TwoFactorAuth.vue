@@ -19,7 +19,7 @@
       <template #footer>
         <Button class="w-full my-4" type="submit" form="otp-form" label="Submit" />
         <div class="flex justify-between">
-          <Link href="/user/register">Regenerate OTP</Link>
+          <Link @click="onRequest">Regenerate OTP</Link>
         </div>
       </template>
     </Card>
@@ -28,7 +28,7 @@
 </template>
 
 <script setup>
-import { useForm, Link } from '@inertiajs/vue3'
+import { useForm, Link, router } from '@inertiajs/vue3'
 
 import Button from "primevue/button"
 import Card from 'primevue/card'
@@ -41,6 +41,12 @@ const form = useForm({
 
 const onSubmit = () => {
   form.post('/action/authenticate')
+}
+
+const onRequest = () => {
+  router.post('/action/request-otp', {
+    request: 'login'
+  })
 }
 
 const goBack = () => {

@@ -72,7 +72,7 @@ class OpenAIController extends Controller
                 ->groupBy("comment.comment_id", "users.username")
                 ->orderBy("comment.created_at", "asc")
                 ->where('comment.post_id', $id)
-                ->paginate(20);
+                ->get();
         } catch (Exception $e) {
             return abort(500);
         }
