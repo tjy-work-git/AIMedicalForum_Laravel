@@ -34,22 +34,15 @@ class OpenAIController extends Controller
         );
 
         try {
-            // $prompt_instructions = File::get(resource_path('prompt_instructions.txt')); // customize the instructions in the file imported
-            $client = OpenAI::client(env('OPENAI_API_KEY'));
-            $response = $client->chat()->create([
-                'model' => 'gpt-4o',
-                'messages' => [
-                    // ['role' => 'system', 'content' => $prompt_instructions],
-                    ...$messages,
-                ],
-                'temperature' => 0.5,
-                'max_tokens' => 1000,
-            ]);
-        }catch (Exception $e) {
-            return back()->with('errors', 'Chatbot feature temporarily unavailable. Please try again soon');
+            $system_prompt = File::get(resource_path('chatbot-agent-prompt.txt'));
+            $reply = $this->message_preparation($messages, $system_prompt);
+        } catch (Exception $e) {
+            report($e);
+
+            return response()->json([
+                'error' => 'Chatbot feature temporarily unavailable. Please try again soon',
+            ], 500);
         }
-        
-        $reply = $response['choices'][0]['message']['content'];
         
         return response()->json([
             'reply' => $reply,
@@ -62,40 +55,59 @@ class OpenAIController extends Controller
         if (!$id || !$request->preference) {
             return back()->with('errors', 'Action aborted');
         }
-        $data = $this->data_query($id);
+        $data = $this->summary_data_query($id);
 
-        // prepare prompt instructions
-        $prompt = match ($request->preference) {
+        $summary_prompt = match ($request->preference) {
             '1' => "Summarize these in general : ",
             '2' => "Summarize these abstractively (in general concept):",
             '3' => "Summarize these extractively (extract main point):",
         };
-        // prepare openai
+        $input = "$summary_prompt\n{$data['data']}\n{$data['ext_content']}";
+
         try {
-            $input = "$prompt\n{$data['data']}\n{$data['ext_content']}";
-            $prompt_instructions = File::get(resource_path('prompt_instructions.txt')); // customize the instructions in the file imported
-            $client = OpenAI::client(env('OPENAI_API_KEY'));
-            $response = $client->chat()->create([
-                'model' => 'gpt-4o',
-                'messages' => [
-                    ['role' => 'system', 'content' => $prompt_instructions],
-                    ['role' => 'user', 'content' => $input]
-                ],
-                'temperature' => 0.5,
-                'max_tokens' => 1000,
-            ]);
-        }catch (Exception $e) {
-            return back()->with('errors', 'Summarization feature temporarily unavailable. Please try again soon');
+            $system_prompt = File::get(resource_path('summary-agent-prompt.txt'));
+            $summary = $this->message_preparation([
+                ['role' => 'user', 'content' => $input],
+            ], $system_prompt);
+        } catch (Exception $e) {
+            report($e);
+
+            return response()->json([
+                'error' => 'Summarization feature temporarily unavailable. Please try again soon',
+            ], 500);
         }
-        
-        $summary = $response['choices'][0]['message']['content'];
-        
+
         return response()->json([
             'summary' => $summary
         ]);
     }
 
-    private function data_query(string $id)
+    private function message_preparation(array $messages, ?string $system_prompt = null): string
+    {
+        if ($system_prompt !== null) {
+            array_unshift($messages, [
+                'role' => 'system',
+                'content' => $system_prompt,
+            ]);
+        }
+
+        $client = OpenAI::client(env('OPENAI_API_KEY'));
+        $response = $client->chat()->create([
+            'model' => 'gpt-4o',
+            'messages' => $messages,
+            'temperature' => 0.5,
+            'max_tokens' => 1000,
+        ]);
+
+        $content = $response['choices'][0]['message']['content'] ?? null;
+        if (!is_string($content)) {
+            throw new \UnexpectedValueException('OpenAI returned no text content.');
+        }
+
+        return $content;
+    }
+
+    private function summary_data_query(string $id)
     {
         try {
             $post = Post::leftJoin("users", "users.user_id", "post.user_id")
@@ -122,10 +134,10 @@ class OpenAIController extends Controller
             return abort(500);
         }
 
-        return $this->input_format($post, $comments);
+        return $this->summary_data_format($post, $comments);
     }
 
-    private function input_format($post, $comments)
+    private function summary_data_format($post, $comments)
     {
         // restructure it in a readable way
         $post_restruct = "{$post->username} ({$post->created_at}):<br> {$post->description}";
@@ -147,7 +159,7 @@ class OpenAIController extends Controller
         // Used to clean each article
         $ext_content = "";
         foreach ($links as $link) {
-            $content = $this->clean_article($link);
+            $content = $this->summary_clean_article($link);
             if ($content) {
                 $ext_content .= "\n\nReferenced Article Content from $link:\n" . $content;
             }
@@ -159,7 +171,7 @@ class OpenAIController extends Controller
         ];
     }
 
-    private function clean_article($link) {
+    private function summary_clean_article($link) {
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $link);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
