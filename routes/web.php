@@ -25,7 +25,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/forum/post/create', [ForumController::class, 'create']);
 
     // OpenAIController
-    Route::post('forum/summarize/{id}', [OpenAIController::class, 'summarize']);
+    Route::post('/forum/summarize/{id}', [OpenAIController::class, 'generate_summary']);
 });
 
 Route::inertia('/', 'Index')->name('index'); // requires a name
@@ -49,4 +49,8 @@ Route::post('/action/logout', [AuthController::class, 'logout']);
 Route::get('/forum', [ForumController::class, 'index']);
 Route::get('/forum/post/{id}', [ForumController::class, 'show_post']);
 Route::get('/forum/post/{id}/comments', [ForumController::class, 'show_comments']);
+
+// OpenAIController
+Route::post('/chatbot/request', [OpenAIController::class, 'generate_reply']);
+Route::get('/chatbot', [OpenAIController::class, 'get_chatbot']);
 

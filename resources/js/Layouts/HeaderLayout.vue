@@ -60,9 +60,10 @@ const current_user = computed(() => page.props.auth?.current_user)
 const items = [
     { label: 'Home', url: '/' },
     { label: 'Forum', url: '/forum' },
-    { label: 'Bookmark', url: '/forum/bookmark', visible: current_user?.role === 'user' },
-    { label: 'Feedback', url: '/feedback', visible: current_user?.role === 'user' },
-    { label: 'Report', url: '/report', visible: current_user?.role === 'user' },
+    { label: 'Chatbot', url: '/chatbot'},
+    { label: 'Bookmark', url: '/forum/bookmark', visible: current_user},
+    { label: 'Feedback', url: '/feedback', visible: current_user && current_user?.role === 'user' },
+    { label: 'Report', url: '/report', visible: current_user },
     { label: 'About Us', url: '/about-us' },
 ]
 

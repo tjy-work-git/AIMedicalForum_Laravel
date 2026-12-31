@@ -8,11 +8,24 @@ use DOMDocument;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Inertia\Inertia;
 use OpenAI;
 
 class OpenAIController extends Controller
 {
-    public function summarize(Request $request, string $id)
+    public function get_chatbot(Request $request) {
+        return Inertia::render('Chatbot')->with('showFooter', false);
+    }
+
+    public function generate_reply(Request $request)
+    {
+        return response()->json([
+            'description' => 'This is a test',
+            'source' => 'agent',
+        ]);
+    }
+
+    public function generate_summary(Request $request, string $id)
     {
         if (!$id || !$request->preference) {
             return back()->with('errors', 'Action aborted');
