@@ -19,8 +19,40 @@ class OpenAIController extends Controller
 
     public function generate_reply(Request $request)
     {
+        $validated = $request->validate([
+            'messages' => ['required', 'array', 'min:1'],
+            'messages.*.role' => ['required', 'in:user,assistant'],
+            'messages.*.content' => ['required', 'string'],
+        ]);
+
+        $messages = array_map(
+            static fn (array $message): array => [
+                'role' => $message['role'],
+                'content' => $message['content'],
+            ],
+            $validated['messages'],
+        );
+
+        try {
+            // $prompt_instructions = File::get(resource_path('prompt_instructions.txt')); // customize the instructions in the file imported
+            $client = OpenAI::client(env('OPENAI_API_KEY'));
+            $response = $client->chat()->create([
+                'model' => 'gpt-4o',
+                'messages' => [
+                    // ['role' => 'system', 'content' => $prompt_instructions],
+                    ...$messages,
+                ],
+                'temperature' => 0.5,
+                'max_tokens' => 1000,
+            ]);
+        }catch (Exception $e) {
+            return back()->with('errors', 'Chatbot feature temporarily unavailable. Please try again soon');
+        }
+        
+        $reply = $response['choices'][0]['message']['content'];
+        
         return response()->json([
-            'description' => 'This is a test',
+            'reply' => $reply,
             'source' => 'agent',
         ]);
     }

@@ -1,0 +1,51 @@
+.chat-response p {
+    margin: 0 0 0.75rem;
+    line-height: 1.6;
+}
+
+.chat-response p:last-child {
+    margin-bottom: 0;
+}
+
+.chat-response ul,
+.chat-response ol {
+    margin: 0 0 0.75rem;
+    padding-left: 1.5rem;
+}
+
+.chat-response ul {
+    list-style-type: disc;
+}
+
+.chat-response ol {
+    list-style-type: decimal;
+}
+
+.chat-response li {
+    margin: 0.25rem 0;
+    line-height: 1.6;
+}
+
+.chat-response h1,
+.chat-response h2,
+.chat-response h3 {
+    margin: 1rem 0 0.5rem;
+    font-weight: 700;
+}
+
+.chat-response strong {
+    font-weight: 700;
+}
+
+.chat-response code {
+    padding: 0.125rem 0.25rem;
+    border-radius: 0.25rem;
+    background: rgb(0 0 0 / 8%);
+}
+
+.chat-response pre {
+    overflow-x: auto;
+    padding: 0.75rem;
+    border-radius: 0.375rem;
+    background: rgb(0 0 0 / 8%);
+}

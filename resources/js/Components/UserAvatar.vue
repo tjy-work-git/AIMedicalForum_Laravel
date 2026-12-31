@@ -1,13 +1,8 @@
 <template>
-    <Avatar
-        class="shrink-0"
-        :image="avatarImage"
-        shape="circle"
-        :pt="{
-            root: { style: { width: resolvedSize, height: resolvedSize } },
-            image: { style: { width: '100%', height: '100%', objectFit: 'cover' } }
-        }"
-    />
+    <Avatar class="shrink-0" :image="avatarImage" shape="circle" :pt="{
+        root: { style: { width: resolvedSize, height: resolvedSize } },
+        image: { style: { width: '100%', height: '100%', objectFit: 'cover' } }
+    }" />
 </template>
 
 <script setup>

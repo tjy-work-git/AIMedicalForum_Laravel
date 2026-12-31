@@ -13,7 +13,9 @@
                     <template #content>
                         <div class="flex flex-col" :class="{ 'items-end': chat?.source === 'user', }">
                             <p class="font-semibold">{{ chat?.source === 'user' ? 'You' : 'Agent' }}</p>
-                            <p class="break-words">{{ chat?.description }}</p>
+                            <div v-if="chat?.source === 'agent'" class="chat-response break-words"
+                                v-html="renderMarkdown(chat.reply)"></div>
+                            <p v-else class="break-words">{{ chat?.reply }}</p>
                         </div>
                     </template>
                 </Card>
@@ -32,7 +34,7 @@
     <Card class="fixed left-1/2 -translate-x-1/2 bottom-5 w-full border max-w-[50%]">
         <template #content>
             <form id="chat-form" @submit.prevent="onSubmit()">
-                <Textarea v-model="chatForm.description" class="w-full" rows="1" autoResize
+                <Textarea v-model="chatForm.reply" class="w-full" rows="1" autoResize
                     placeholder="Ask something..." />
             </form>
         </template>
@@ -40,7 +42,7 @@
             <div class="flex flex-row">
                 <p class="text-center w-full">AI Chatbot may make mistakes. Powered by OpenAI.</p>
                 <Button class="justify-end" type="submit" form="chat-form"
-                    :disabled="isLoading || chatForm.description === null" :loading="isLoading">
+                    :disabled="isLoading || chatForm.reply === null" :loading="isLoading">
                     <Comment />
                 </Button>
             </div>
@@ -52,9 +54,11 @@
 // Libraries
 import { ref } from 'vue'
 import { useForm, } from '@inertiajs/vue3'
+import DOMPurify from 'dompurify'
+import { marked } from 'marked'
+import '/resources/css/markdown.css'
 
 // Primevue
-import Badge from 'primevue/badge'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Textarea from 'primevue/textarea'
@@ -62,33 +66,38 @@ import ProgressSpinner from 'primevue/progressspinner'
 
 // Primevue Icons
 import Comment from '@primeicons/vue/comment'
-import Sparkles from '@primeicons/vue/sparkles'
-import { ChartScatter } from '@primeicons/vue'
 
 const isLoading = ref(false)
 const chats = ref([]) // used to hold replies between user and chatbot in order
 const props = defineProps({ reply: Object })
 
+const renderMarkdown = (content) => DOMPurify.sanitize(marked.parse(content ?? '', { async: false }))
+
 const chatForm = useForm({
-    description: null,
-    source: 'user',
+    reply: null,
 })
 
 const onSubmit = async () => {
     isLoading.value = true
+    const reply = chatForm.reply
     chats.value.push({
-        description: chatForm.description,
-        source: chatForm.source,
+        reply,
+        source: 'user',
     })
-    chatForm.reset('description')
+    const messages = chats.value.map((chat) => ({
+        role: chat.source === 'user' ? 'user' : 'assistant',
+        content: chat.reply,
+    }))
+    chatForm.reset('reply')
     try {
         const response = await fetch('/chatbot/request', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'Accept': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
             },
-            body: JSON.stringify(chatForm.data())
+            body: JSON.stringify({ messages })
         })
 
         if (!response.ok) {
@@ -97,7 +106,7 @@ const onSubmit = async () => {
 
         const data = await response.json()
         chats.value.push({
-            description: data.description,
+            reply: data.reply,
             source: data.source,
         })
     } catch (error) {
@@ -107,27 +116,3 @@ const onSubmit = async () => {
     }
 }
 </script>
-
-<style scoped>
-.summary-content :deep(h3) {
-    margin: 1rem 0 0.5rem;
-    font-size: 1.125rem;
-    font-weight: 700;
-}
-
-.summary-content :deep(p) {
-    margin: 0 0 0.875rem;
-    line-height: 1.6;
-}
-
-.summary-content :deep(ul),
-.summary-content :deep(ol) {
-    margin: 0 0 0.875rem;
-    padding-left: 1.5rem;
-}
-
-.summary-content :deep(li) {
-    margin: 0.25rem 0;
-    line-height: 1.6;
-}
-</style>

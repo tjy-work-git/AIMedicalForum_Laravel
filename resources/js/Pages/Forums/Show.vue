@@ -58,7 +58,7 @@
         <template #header>
             <h2 class="text-2xl font-bold">Summary</h2>
         </template>
-        <div class="summary-content w-full" v-html="summary"></div>
+        <div class="chat-response break-words" v-html="renderMarkdown(summary)"></div>
         <div class="flex justify-end gap-2 my-4">
             <Button type="button" label="Summarize again"
                 @click="summaryResultDiagVisible = false; summaryDiagVisible = true" />
@@ -163,6 +163,9 @@
 // Libraries
 import { computed, ref, watch } from 'vue'
 import { useForm, usePage, router } from '@inertiajs/vue3'
+import DOMPurify from 'dompurify'
+import { marked } from 'marked'
+import '/resources/css/markdown.css'
 
 // Primevue
 import Badge from 'primevue/badge'
@@ -196,6 +199,8 @@ const summary = ref('')
 const selectedCard = ref(null) // tracks which card triggered edit/report
 const props = defineProps({ post_data: Object, comments_data: Object })
 const current_user = computed(() => page.props.auth?.current_user)
+
+const renderMarkdown = (content) => DOMPurify.sanitize(marked.parse(content ?? '', { async: false }))
 
 const commentForm = useForm({
     description: null,
@@ -349,27 +354,3 @@ watch(() => props.comments_data?.data, (comments_data) => {
     }
 }, { immediate: true })
 </script>
-
-<style scoped>
-.summary-content :deep(h3) {
-    margin: 1rem 0 0.5rem;
-    font-size: 1.125rem;
-    font-weight: 700;
-}
-
-.summary-content :deep(p) {
-    margin: 0 0 0.875rem;
-    line-height: 1.6;
-}
-
-.summary-content :deep(ul),
-.summary-content :deep(ol) {
-    margin: 0 0 0.875rem;
-    padding-left: 1.5rem;
-}
-
-.summary-content :deep(li) {
-    margin: 0.25rem 0;
-    line-height: 1.6;
-}
-</style>
